@@ -2,16 +2,8 @@ import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { apiDir, findSystemPython, MIN_PYTHON, venvDir, venvPython, venvState } from './python.mjs'
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const apiDir = path.resolve(__dirname, '..', 'api')
-const isWin = process.platform === 'win32'
-const venvDir = path.join(apiDir, '.venv')
-const venvPython = isWin
-  ? path.join(venvDir, 'Scripts', 'python.exe')
-  : path.join(venvDir, 'bin', 'python')
-const systemPython = isWin ? 'python' : 'python3'
 const envPath = path.join(apiDir, '.env')
 const examplePath = path.join(apiDir, '.env.example')
 
@@ -86,9 +78,27 @@ function ensureEnvFile() {
   }
 }
 
-if (!fs.existsSync(venvPython)) {
-  console.log('Creating Python virtual environment in api/.venv …')
-  run(systemPython, ['-m', 'venv', venvDir], { cwd: apiDir })
+const venv = venvState()
+if (venv.state !== 'ok') {
+  const system = findSystemPython()
+  if (!system.command) {
+    console.error(
+      `FrameFusion needs Python ${MIN_PYTHON.join('.')} or newer and none was found:
+  ` +
+        system.tried.join('
+  ') +
+        '
+Install it from https://www.python.org/downloads/ (or set FRAMEFUSION_PYTHON to its path) and run `npm run setup` again.',
+    )
+    process.exit(1)
+  }
+  if (venv.state === 'broken') {
+    console.log(`api/.venv is not usable (${venv.reason}); recreating it with Python ${system.version} …`)
+    run(system.command, [...system.args, '-m', 'venv', '--clear', venvDir], { cwd: apiDir })
+  } else {
+    console.log(`Creating Python ${system.version} virtual environment in api/.venv …`)
+    run(system.command, [...system.args, '-m', 'venv', venvDir], { cwd: apiDir })
+  }
 }
 
 console.log('Installing API dependencies (runtime + dev tools) …')
@@ -105,4 +115,4 @@ console.log('Applying database migrations …')
 run(venvPython, ['manage.py', 'migrate', '--noinput'], { cwd: apiDir })
 
 console.log('\nAPI setup complete. Start everything with: npm run dev')
-console.log('Then open http://127.0.0.1:5173 and follow the setup steps.')
+console.log('Then open http://localhost:5173 and follow the setup steps.')

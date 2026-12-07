@@ -15,7 +15,7 @@ const STARTERS = [
 ]
 
 export function dashboardView(outlet: HTMLElement): () => void {
-  const agents = h('section', { class: 'agent-cards', 'aria-label': 'Your agents' })
+  const agents = h('section', { class: 'orchestrator-slot', 'aria-label': 'Orchestrator status' })
   const projectsBody = h('div', { class: 'projects-body' })
   const mediaBody = h('div', { class: 'recent-media' })
 
@@ -86,10 +86,7 @@ export function dashboardView(outlet: HTMLElement): () => void {
     h(
       'div',
       { class: 'page page-dashboard' },
-      pageHeader(
-        'Studio',
-        'Start a project and talk it through with the orchestrator. It plans the video, finds real images and renders it when you ask.',
-      ),
+      pageHeader('Studio', 'Describe a short and the orchestrator plans it with you. Nothing is generated until you ask.'),
       quickForm,
       agents,
       h(
@@ -239,42 +236,34 @@ function projectCard(project: Project): HTMLElement {
   )
 }
 
+/**
+ * One compact line: who is orchestrating, whether both model routes are ready, and where
+ * to change it. (It used to be a large card repeating the personality description.)
+ */
 function orchestratorCard(readiness: Record<Route, Readiness>): HTMLElement {
   const voice = personality(state.app?.personality)
   const ready = ROUTES.every((route) => readiness[route].ready)
   return h(
-    'article',
-    { class: `agent-card agent-card-${voice.tone}` },
-    avatar(voice.id, { size: 'lg', state: ready ? 'idle' : 'setup', portrait: true }),
+    'div',
+    { class: `orchestrator-strip tone-${voice.tone}`, role: 'status' },
+    avatar(voice.id, { size: 'sm', state: ready ? 'idle' : 'setup' }),
+    h('strong', null, `Orchestrator · ${voice.name}`),
     h(
-      'div',
-      { class: 'agent-card-body' },
-      h('h2', null, 'Orchestrator', h('span', { class: 'role-tag' }, voice.name)),
-      h(
-        'p',
-        null,
-        `${voice.summary} It leads the research, script and visual specialists, checks their work and renders the video.`,
-      ),
+      'ul',
+      { class: 'strip-routes' },
       ROUTES.map((route) => {
         const info = readiness[route]
-        return info.ready
-          ? h(
-              'p',
-              { class: 'agent-route' },
-              h('span', { class: 'status-dot ok', 'aria-hidden': 'true' }),
-              h('span', null, `${info.name}: ${info.provider_label} · `),
-              h('code', null, info.model ?? ''),
-            )
-          : h(
-              'p',
-              { class: 'agent-route warn' },
-              h('span', { class: 'status-dot warn', 'aria-hidden': 'true' }),
-              h('span', null, `${info.name}: ${info.problem ?? 'Not set up'}`),
-              ' ',
-              h('a', { href: '#/settings', class: 'link' }, 'Set up'),
-            )
+        return h(
+          'li',
+          { class: info.ready ? 'ok' : 'warn', title: info.ready ? `${info.provider_label} · ${info.model ?? ''}` : (info.problem ?? 'Not set up') },
+          h('span', { class: `status-dot ${info.ready ? 'ok' : 'warn'}`, 'aria-hidden': 'true' }),
+          h('span', null, info.name),
+          info.ready ? h('code', null, info.model ?? '') : h('span', null, ': not set up'),
+        )
       }),
-      h('a', { class: 'link', href: '#/settings/personality' }, 'Change personality', icon('chevron', 14)),
     ),
+    ready
+      ? h('a', { class: 'link', href: '#/settings/personality' }, 'Change', icon('chevron', 14))
+      : h('a', { class: 'button button-small button-primary', href: '#/settings' }, 'Finish setup'),
   )
 }

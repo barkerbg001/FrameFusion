@@ -10,15 +10,15 @@ from __future__ import annotations
 import base64
 import json
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
-import openai
 
 from engine.llm import CompletionRequest, CompletionResult, LLMError, Message, ToolCall
 
 from .base import (
     ConnectionResult,
+    LazyModule,
     ModelInfo,
     ProviderClient,
     ProviderInfo,
@@ -27,6 +27,11 @@ from .base import (
     kind_for_status,
 )
 from .schema_utils import inline_refs
+
+if TYPE_CHECKING:
+    import openai
+else:
+    openai = LazyModule("openai")
 
 BASE_URL = "https://openrouter.ai/api/v1"
 APP_HEADERS = {

@@ -107,6 +107,13 @@ export function mediaUrl(path: string): string {
   return `${API_URL}${path}`
 }
 
+/** Sidecar files built from a project's latest verified render (free, no generation). */
+export type ProjectExport = 'captions.srt' | 'captions.vtt' | 'credits.txt'
+
+export function exportUrl(projectId: string, name: ProjectExport): string {
+  return `${API_URL}/api/projects/${encodeURIComponent(projectId)}/exports/${name}`
+}
+
 // --- App state, appearance and onboarding -------------------------------------------------
 
 export type OnboardingStep =
@@ -236,6 +243,8 @@ export interface ModelsResponse {
   source: 'live' | 'fallback'
   models: ModelInfo[]
   error: string | null
+  /** A sensible default the provider offers (pre-selected on first setup). */
+  suggested?: string | null
 }
 
 export interface Readiness {

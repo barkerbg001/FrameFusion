@@ -1,0 +1,81 @@
+{
+  "base": "http://localhost:5180",
+  "results": [
+    {
+      "name": "first launch opens the setup guide",
+      "ok": true,
+      "ms": 1876
+    },
+    {
+      "name": "save and test an AI provider key",
+      "ok": true,
+      "ms": 815
+    },
+    {
+      "name": "choose and save models",
+      "ok": true,
+      "ms": 733
+    },
+    {
+      "name": "skip optional steps and finish",
+      "ok": true,
+      "ms": 6423
+    },
+    {
+      "name": "start a project from an idea and get a chat reply",
+      "ok": true,
+      "ms": 1323
+    },
+    {
+      "name": "run a full production to a verified MP4",
+      "ok": true,
+      "ms": 47594
+    },
+    {
+      "name": "scenes tab shows every scene with an image",
+      "ok": true,
+      "ms": 640
+    },
+    {
+      "name": "project survives a reload",
+      "ok": true,
+      "ms": 639
+    },
+    {
+      "name": "recovery: a missing project shows a way back",
+      "ok": true,
+      "ms": 451
+    },
+    {
+      "name": "media, agents and settings pages render",
+      "ok": true,
+      "ms": 1601
+    },
+    {
+      "name": "phone-size studio and project",
+      "ok": true,
+      "ms": 1672
+    },
+    {
+      "name": "light theme renders",
+      "ok": true,
+      "ms": 513
+    }
+  ],
+  "timings": {
+    "firstPaintToWelcomeMs": 662,
+    "productionMs": 46944
+  },
+  "consoleErrors": [
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED"
+  ]
+}

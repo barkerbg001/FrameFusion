@@ -6,22 +6,10 @@ from typing import Optional
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-try:
-    from moviepy import (
-        AudioFileClip,
-        CompositeVideoClip,
-        ImageClip,
-        VideoFileClip,
-        concatenate_videoclips,
-    )
-except ImportError:
-    from moviepy.editor import (
-        AudioFileClip,
-        CompositeVideoClip,
-        ImageClip,
-        VideoFileClip,
-        concatenate_videoclips,
-    )
+from engine.lazy import LazyModule
+
+# MoviePy is loaded on first use; importing it costs seconds at API start-up.
+moviepy = LazyModule("moviepy")
 
 
 VIDEO_SIZE = (1080, 1920)
@@ -434,7 +422,7 @@ def _loop_background_to_duration(clip, duration_seconds: float):
     while total < duration_seconds:
         parts.append(clip)
         total += _clip_duration(clip)
-    looped = concatenate_videoclips(parts, method="compose")
+    looped = moviepy.concatenate_videoclips(parts, method="compose")
     return _subclip(looped, 0, duration_seconds)
 
 
@@ -444,14 +432,14 @@ def _load_background_clip(
     duration_seconds: float,
 ):
     if media_type == "video":
-        clip = VideoFileClip(background_media_path)
+        clip = moviepy.VideoFileClip(background_media_path)
         fitted = _fit_background_to_vertical(clip)
         return _set_clip_fps(
             _loop_background_to_duration(fitted, duration_seconds),
             30,
         )
 
-    clip = ImageClip(np.asarray(cover_crop_image(background_media_path)))
+    clip = moviepy.ImageClip(np.asarray(cover_crop_image(background_media_path)))
     return _set_clip_fps(_set_clip_duration(clip, duration_seconds), 30)
 
 
@@ -505,12 +493,12 @@ def _compose_short_with_background(
         text_color=text_color,
         font_size=font_size,
     )
-    overlay = ImageClip(overlay_frame, transparent=True)
+    overlay = moviepy.ImageClip(overlay_frame, transparent=True)
     overlay = _set_clip_fps(_set_clip_duration(overlay, duration_seconds), 30)
-    composed = CompositeVideoClip([background, overlay], size=VIDEO_SIZE)
+    composed = moviepy.CompositeVideoClip([background, overlay], size=VIDEO_SIZE)
 
     if audio_path:
-        audio_clip = AudioFileClip(audio_path)
+        audio_clip = moviepy.AudioFileClip(audio_path)
         if hasattr(composed, "with_audio"):
             composed = composed.with_audio(audio_clip)
         else:
@@ -551,14 +539,14 @@ def create_text_short(
                 text_color=text_color,
                 font_size=font_size,
             )
-            clip = ImageClip(frame)
+            clip = moviepy.ImageClip(frame)
             clip = _set_clip_fps(_set_clip_duration(clip, screen_seconds), 30)
         clips.append(clip)
 
     final_clip = (
         clips[0]
         if len(clips) == 1
-        else concatenate_videoclips(
+        else moviepy.concatenate_videoclips(
             clips,
             method="compose",
         )
@@ -599,7 +587,7 @@ def create_sound_short(
     background_media_type: Optional[str] = None,
     word_timings: Optional[list[tuple[float, float, str]]] = None,
 ) -> str:
-    audio_clip = AudioFileClip(audio_path)
+    audio_clip = moviepy.AudioFileClip(audio_path)
     video_clip = None
 
     try:
@@ -629,12 +617,12 @@ def create_sound_short(
                     text_color=text_color,
                     font_size=font_size,
                 )
-                clip = ImageClip(frame)
+                clip = moviepy.ImageClip(frame)
                 clip = _set_clip_fps(_set_clip_duration(clip, screen_seconds), 30)
             clips.append(clip)
 
         video_clip = (
-            clips[0] if len(clips) == 1 else concatenate_videoclips(clips, method="compose")
+            clips[0] if len(clips) == 1 else moviepy.concatenate_videoclips(clips, method="compose")
         )
         if hasattr(video_clip, "with_audio"):
             video_clip = video_clip.with_audio(audio_clip)

@@ -156,8 +156,24 @@ def _execute_in_thread(job_id: uuid.UUID) -> None:
     close_old_connections()
     try:
         execute(job_id)
+    except Exception:
+        # The executor discards the Future, so nothing else would ever see this. Log it and
+        # make sure the job does not stay "running" (which would lock its project).
+        logger.exception("Job %s crashed outside its handler", job_id)
+        _fail_if_unfinished(job_id, "The job stopped unexpectedly. Retry to run it again.")
     finally:
         connection.close()
+
+
+def _fail_if_unfinished(job_id: uuid.UUID, message: str) -> None:
+    try:
+        GenerationJob.objects.filter(pk=job_id, status__in=GenerationJob.ACTIVE).update(
+            status=GenerationJob.Status.FAILED,
+            error={"kind": "agent_error", "message": message},
+            finished_at=timezone.now(),
+        )
+    except Exception:  # pragma: no cover - the database itself is unavailable
+        logger.exception("Could not mark job %s as failed", job_id)
 
 
 class EventWriter:
@@ -280,7 +296,13 @@ class _CancelCheck:
         if now - self.last < 1.5:
             return
         self.last = now
-        if GenerationJob.objects.filter(pk=self.job_id, cancel_requested=True).exists():
+        requested = (
+            GenerationJob.objects.filter(pk=self.job_id)
+            .values_list("cancel_requested", flat=True)
+            .first()
+        )
+        # A missing row means the project (and its jobs) was deleted: stop paying for work.
+        if requested is None or requested:
             raise RunCancelled()
 
 
@@ -355,11 +377,12 @@ def execute(job_id: uuid.UUID) -> None:
         return
     job.refresh_from_db()
 
-    writer = EventWriter(job)
-    writer.emit("status", "Started", agent=job.agent, data={"status": "running"})
-    handler = HANDLERS[job.kind]
-    project = job.project
+    writer: EventWriter | None = None
     try:
+        writer = EventWriter(job)
+        writer.emit("status", "Started", agent=job.agent, data={"status": "running"})
+        handler = HANDLERS[job.kind]
+        project = job.project
         resolver = make_resolver()
         with (
             use_llm_resolver(resolver),
@@ -372,36 +395,52 @@ def execute(job_id: uuid.UUID) -> None:
         ):
             result = handler(job)
     except BaseException as exc:  # noqa: BLE001 - record every failure on the job row
-        job.refresh_from_db(fields=["cancel_requested"])
-        if _cancelled_in_chain(exc) or job.cancel_requested:
-            writer.emit("status", "Cancelled", data={"status": "cancelled"})
-            _finish(
-                job,
-                "cancelled",
-                error={"kind": "cancelled", "message": "Cancelled."},
-                usage=writer.usage,
-            )
-            return
-        payload = error_payload(exc)
-        expected = (
-            LLMError | ValueError | IntegrationNotConfigured | NarrationError | ProductionStageError
-        )
-        if (
-            not isinstance(exc, expected)
-            and find_llm_error(exc) is None
-            and payload["kind"] != "narration_failed"
-        ):
-            logger.exception("Job %s failed", job.pk)
-        writer.emit(
-            "status", payload["message"], data={"status": "failed", "kind": payload["kind"]}
-        )
-        _finish(job, "failed", error=payload, usage=writer.usage)
+        _record_failure(job, exc, writer)
         if not isinstance(exc, Exception):
             raise
         return
 
-    writer.emit("status", "Finished", data={"status": "succeeded"})
+    _emit_quietly(writer, "status", "Finished", data={"status": "succeeded"})
     _finish(job, "succeeded", result=result, usage=writer.usage)
+
+
+def _emit_quietly(writer: EventWriter | None, type_: str, message: str, **kwargs: Any) -> None:
+    """Emit a final status event without letting an event write hide the real outcome."""
+    if writer is None:
+        return
+    try:
+        writer.emit(type_, message, **kwargs)
+    except Exception:
+        logger.warning("Could not record the %s event for a job", type_, exc_info=True)
+
+
+def _record_failure(job: GenerationJob, exc: BaseException, writer: EventWriter | None) -> None:
+    usage = writer.usage if writer else None
+    try:
+        job.refresh_from_db(fields=["cancel_requested"])
+        cancel_requested = job.cancel_requested
+    except GenerationJob.DoesNotExist:
+        return  # the project was deleted; there is no row left to update
+    except Exception:
+        cancel_requested = False
+    if _cancelled_in_chain(exc) or cancel_requested:
+        _emit_quietly(writer, "status", "Cancelled", data={"status": "cancelled"})
+        _finish(job, "cancelled", error={"kind": "cancelled", "message": "Cancelled."}, usage=usage)
+        return
+    payload = error_payload(exc)
+    expected = (
+        LLMError | ValueError | IntegrationNotConfigured | NarrationError | ProductionStageError
+    )
+    if (
+        not isinstance(exc, expected)
+        and find_llm_error(exc) is None
+        and payload["kind"] != "narration_failed"
+    ):
+        logger.exception("Job %s failed", job.pk, exc_info=exc)
+    _emit_quietly(
+        writer, "status", payload["message"], data={"status": "failed", "kind": payload["kind"]}
+    )
+    _finish(job, "failed", error=payload, usage=usage)
 
 
 def _finish(

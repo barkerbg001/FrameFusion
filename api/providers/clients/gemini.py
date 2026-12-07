@@ -10,17 +10,15 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
-from google import genai
-from google.genai import errors as genai_errors
-from google.genai import types
 
 from engine.llm import CompletionRequest, CompletionResult, LLMError, Message, ToolCall
 
 from .base import (
     ConnectionResult,
+    LazyModule,
     ModelInfo,
     ProviderClient,
     ProviderInfo,
@@ -29,6 +27,15 @@ from .base import (
     kind_for_status,
 )
 from .schema_utils import inline_refs, strip_keys
+
+if TYPE_CHECKING:
+    from google import genai
+    from google.genai import errors as genai_errors
+    from google.genai import types
+else:
+    genai = LazyModule("google.genai")
+    genai_errors = LazyModule("google.genai.errors")
+    types = LazyModule("google.genai.types")
 
 _UNSUPPORTED_SCHEMA_KEYS = {"title", "additionalProperties", "$schema"}
 

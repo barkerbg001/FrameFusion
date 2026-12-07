@@ -12,18 +12,12 @@ from __future__ import annotations
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from moviepy import (
-    AudioFileClip,
-    CompositeAudioClip,
-    VideoClip,
-    VideoFileClip,
-    concatenate_videoclips,
-)
 from PIL import Image, ImageDraw
 
+from engine.lazy import LazyModule
 from engine.runtime import check_cancelled
 from engine.services.text_video_creator import (
     VIDEO_SIZE,
@@ -32,6 +26,12 @@ from engine.services.text_video_creator import (
     _wrap_text,
     cover_crop_image,
 )
+
+if TYPE_CHECKING:
+    import moviepy
+    from moviepy import VideoClip
+else:
+    moviepy = LazyModule("moviepy")  # loads (and probes ffmpeg) only when rendering
 
 FPS = 30
 PAN_MARGIN = 1.08
@@ -121,7 +121,7 @@ def _image_clip(path: Path, duration: float, caption: str, index: int) -> VideoC
         out[height - CAPTION_BAND :] = out[height - CAPTION_BAND :] * (1 - alpha) + rgb * alpha
         return out.astype(np.uint8)
 
-    return VideoClip(frame, duration=duration).with_fps(FPS)
+    return moviepy.VideoClip(frame, duration=duration).with_fps(FPS)
 
 
 def _placeholder_clip(text: str, duration: float, index: int) -> VideoClip:
@@ -131,7 +131,7 @@ def _placeholder_clip(text: str, duration: float, index: int) -> VideoClip:
         text_color="#FFFFFF",
         font_size=72,
     )
-    return VideoClip(lambda _t: still, duration=duration).with_fps(FPS)
+    return moviepy.VideoClip(lambda _t: still, duration=duration).with_fps(FPS)
 
 
 def render_timeline(
@@ -156,23 +156,23 @@ def render_timeline(
             clips.append(
                 _placeholder_clip(scene.placeholder_text or scene.caption, duration, index)
             )
-    video = concatenate_videoclips(clips, method="chain")
+    video = moviepy.concatenate_videoclips(clips, method="chain")
     total = float(video.duration)
 
     audio_clips: list[Any] = []
     try:
         if narration_path:
-            narration = AudioFileClip(str(narration_path))
+            narration = moviepy.AudioFileClip(str(narration_path))
             audio_clips.append(narration.subclipped(0, min(narration.duration, total)))
         if music_path:
-            music = AudioFileClip(str(music_path))
+            music = moviepy.AudioFileClip(str(music_path))
             music = music.subclipped(0, min(music.duration, total)).with_volume_scaled(
                 music_volume if narration_path else 0.6
             )
             audio_clips.append(music)
         if audio_clips:
             video = video.with_audio(
-                audio_clips[0] if len(audio_clips) == 1 else CompositeAudioClip(audio_clips)
+                audio_clips[0] if len(audio_clips) == 1 else moviepy.CompositeAudioClip(audio_clips)
             )
         output_path.parent.mkdir(parents=True, exist_ok=True)
         check_cancelled()
@@ -228,7 +228,7 @@ def check_video(
     add("file", exists, f"{path.stat().st_size // 1024} KB" if path.is_file() else "missing")
     if exists:
         try:
-            with VideoFileClip(str(path)) as clip:
+            with moviepy.VideoFileClip(str(path)) as clip:
                 width, height = clip.size
                 duration = float(clip.duration or 0)
             add("resolution", (width, height) == VIDEO_SIZE, f"{width}x{height}")

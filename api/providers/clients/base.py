@@ -7,7 +7,10 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from engine.lazy import LazyModule
 from engine.llm import CompletionRequest, CompletionResult, ErrorKind, LLMError
+
+__all__ = ["LazyModule"]  # re-exported for the provider clients
 
 
 @dataclass

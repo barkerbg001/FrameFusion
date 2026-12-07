@@ -12,14 +12,13 @@ from __future__ import annotations
 
 import base64
 import json
-from typing import Any
-
-import anthropic
+from typing import TYPE_CHECKING, Any
 
 from engine.llm import CompletionRequest, CompletionResult, LLMError, Message, ToolCall
 
 from .base import (
     ConnectionResult,
+    LazyModule,
     ModelInfo,
     ProviderClient,
     ProviderInfo,
@@ -28,6 +27,11 @@ from .base import (
     kind_for_status,
 )
 from .schema_utils import inline_refs
+
+if TYPE_CHECKING:
+    import anthropic
+else:
+    anthropic = LazyModule("anthropic")
 
 SUBMIT_TOOL = "submit_response"
 DEFAULT_MAX_TOKENS = 8192

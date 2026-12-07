@@ -39,6 +39,7 @@ export function settingsView(outlet: HTMLElement, params: Record<string, string>
     ['media', 'Stock media', 'image'],
     ['appearance', 'Appearance', 'palette'],
     ['setup', 'Setup guide', 'compass'],
+    ['automation', 'Automation (MCP)', 'keyboard'],
     ['data', pending ? `Data (${pending} to review)` : 'Data', 'database'],
   ] as const
 
@@ -115,6 +116,12 @@ export function settingsView(outlet: HTMLElement, params: Record<string, string>
           ),
           section('appearance', 'Appearance', 'Choose how FrameFusion looks.', themePicker()),
           section('setup', 'Setup guide', 'Walk through the first-run steps again. Nothing you already saved is reset.', setupBody()),
+          section(
+            'automation',
+            'Automation (MCP)',
+            'Optional: let an AI assistant such as Claude Code or Claude Desktop inspect your projects, validate rendered videos and fetch captions and credits through a local MCP server.',
+            automationBody(),
+          ),
           section('data', 'Data', 'Review settings imported from an older database and bring over chats saved in this browser.', dataBody()),
         ),
       ),
@@ -234,6 +241,28 @@ export function settingsView(outlet: HTMLElement, params: Record<string, string>
       )
     })
     replace(mediaBody, blocks)
+  }
+
+  function automationBody(): HTMLElement {
+    const config = JSON.stringify(
+      { mcpServers: { framefusion: { command: 'node', args: ['<FrameFusion folder>/scripts/mcp.mjs'] } } },
+      null,
+      2,
+    )
+    return h(
+      'div',
+      { class: 'automation-body' },
+      h(
+        'ul',
+        { class: 'plain-list' },
+        h('li', null, 'Off unless you add it to an assistant. It runs on this computer over stdio, opens no network port and reads the same database as this app.'),
+        h('li', null, 'Read-only by default. Add --allow-writes to the args to also allow creating projects and cancelling jobs (both free).'),
+        h('li', null, 'It can never start chats, productions or renders and never returns your API keys: paid work always starts here, with your click.'),
+      ),
+      h('p', { class: 'field-hint' }, 'Add this to your assistant’s MCP configuration (for Claude Code: .mcp.json in your project, or `claude mcp add framefusion -- node <path>/scripts/mcp.mjs`):'),
+      h('pre', { class: 'code-block', tabindex: '0', 'aria-label': 'Example MCP configuration' }, h('code', null, config)),
+      h('p', { class: 'field-hint' }, 'To disconnect, remove the entry (or run `claude mcp remove framefusion`). Full instructions, tools and troubleshooting: docs/mcp.md in the FrameFusion folder.'),
+    )
   }
 
   function setupBody(): HTMLElement {

@@ -66,6 +66,11 @@ Optional steps can be skipped; the review lists what each missing integration is
 Nothing is generated and no credits are spent unless you click a button that says so. Reopen the
 guide any time from **Settings → Setup guide**.
 
+`npm run setup` needs Python 3.12 or newer and finds it for you (`py -3.13` / `py -3.12` on
+Windows, `python3.13` / `python3.12` / `python3` elsewhere, or `FRAMEFUSION_PYTHON`). If
+`api/.venv` stops working because the Python it was created from was removed or upgraded,
+every API command says so, and running `npm run setup` again recreates it.
+
 `npm run setup` creates `api/.env` from `api/.env.example` and fills in `DJANGO_SECRET_KEY` and
 `FRAMEFUSION_ENCRYPTION_KEY`. If `api/.env` already exists it only appends missing settings; it
 never rewrites existing lines or prints secrets.
@@ -86,6 +91,8 @@ never rewrites existing lines or prints secrets.
 | `npm run typecheck:api` / `npm run typecheck:web` | mypy / tsc |
 | `npm run check:migrations` | Fail if models changed without a migration |
 | `npm run ci` | Build, lint, format check, mypy, migration check and tests |
+| `npm run e2e:server` / `npm run e2e:web` / `npm run e2e` | End-to-end walkthrough in a real browser with fake providers and a throwaway database (see [docs/testing.md](docs/testing.md)) |
+| `npm run mcp` | Local MCP server for AI assistants, for trying it by hand (see [docs/mcp.md](docs/mcp.md)) |
 
 `FRAMEFUSION_HOST` and `FRAMEFUSION_PORT` change where `dev:api` listens (default
 `127.0.0.1:8000`), and the Vite dev proxy follows the same variables. If you also move the web
@@ -323,6 +330,52 @@ the important ones:
 
 API keys are not configured through environment variables.
 
+## Working in a project
+
+- **Chat** with the orchestrator, then switch to **Full production**. Press Enter to send;
+  in production mode, Ctrl+Enter starts the run. The composer says when the orchestrator
+  is working and unlocks when it's done.
+- **Activity** shows each stage, the specialist working on it, and limitations. **Scenes**
+  shows every scene's image, licence and alternatives. **Narration** has the project's
+  voice override. **Exports** has the final cuts and audio, plus files built from the
+  latest render:
+  - **Captions (SRT)** and **Captions (WebVTT)**, timed to the narration's word timings
+    (or the scene durations for silent shorts). Upload them with the video or edit them
+    elsewhere.
+  - **Credits**: each scene image's title, creator, licence, licence URL and source page,
+    plus the narration voice. Images with unknown rights are flagged.
+
+  These downloads are free: nothing is generated.
+- **Keyboard shortcuts** (press `?` in a project): `/` focuses the message box, `1`–`4` open
+  Activity, Scenes, Narration and Exports, Alt+C and Alt+P switch between chat and full
+  production, and Esc closes the side panel on small screens. No shortcut starts paid work
+  on its own.
+- With one AI key saved, the setup guide's **Models** step pre-selects that provider and a
+  suggested model. You still review and save it.
+
+## Automation: MCP server and agent skills
+
+FrameFusion has an optional **local MCP server**, so AI assistants (Claude Code, Claude
+Desktop, IDEs) can list and inspect projects, follow jobs, validate rendered videos and
+fetch captions and credits. It runs only when an assistant starts it, uses stdio (no
+network port), is read-only by default, never returns keys, and has no tool that starts
+paid work. Setup, the tool list and troubleshooting are in [docs/mcp.md](docs/mcp.md). The
+same instructions are in **Settings → Automation (MCP)**.
+
+```powershell
+claude mcp add framefusion -- node C:/path/to/FrameFusion/scripts/mcp.mjs
+```
+
+Without an MCP client, run the same tools once:
+`npm run -s manage -- mcp_call get_project project_id=<uuid>`.
+
+Three agent skills in `.claude/skills/` build on these:
+
+- `framefusion-inspect-project`: project and job state, failure causes, next steps.
+- `framefusion-validate-video`: MP4 checks, a rights review, captions and credits before
+  publishing.
+- `framefusion-verify-change`: for contributors; CI checks plus the end-to-end run.
+
 ## Data, backups and upgrades
 
 SQLite runs in WAL mode with short transactions. It stores projects, messages, generation jobs
@@ -395,12 +448,14 @@ api/
                connection tests, model discovery, account-era import;
                clients/ has the OpenRouter, Gemini and Anthropic clients behind one interface
   studio/      Projects, messages, background jobs + events, production tasks, media,
-               image search/download endpoints, agent endpoints, legacy import commands
+               image search/download endpoints, agent endpoints, caption/credits exports,
+               MCP tools (mcp_tools.py; mcp_server and mcp_call commands), legacy import commands
   tools/       Pexels/Wikipedia/weather/time/Pokemon lookups and render tools (as jobs)
   engine/      orchestrator/ (personalities, chat, specialists, persisted production run,
                registry), services/images/ (visual briefs, safe fetch, Pexels/Pixabay/
                Wikimedia/Openverse/Brave/URL/webpage sources, vision relevance checks, image
-               toolkit, render variants), timeline renderer, QC, narration (Edge TTS or ElevenLabs);
+               toolkit, render variants), timeline renderer, QC, captions and credits (exports.py),
+               narration (Edge TTS or ElevenLabs);
                reads keys and defaults through engine/integrations.py
   tests/       pytest suite with mocked providers
 web/
@@ -412,7 +467,10 @@ web/
   src/assets/        agents/ (Creative Partner and Director avatars), illustrations/
                      (onboarding and empty states); icons come from lucide
   public/            favicon.svg (logo mark), app icons, web manifest, brand/ wordmarks
-scripts/       setup-api.mjs, run-api.mjs, run-api-tool.mjs
+scripts/       setup-api.mjs, run-api.mjs, run-api-tool.mjs, python.mjs (venv checks),
+               mcp.mjs (MCP launcher), e2e-server.mjs, e2e-web.mjs, e2e.mjs (end-to-end walkthrough)
+docs/          architecture.md, mcp.md, testing.md
+.claude/skills/ agent skills (inspect a project, validate a video, verify a change)
 ```
 
 **Request protection.** There are no accounts. Instead, `ALLOWED_HOSTS` is limited to localhost,
@@ -460,14 +518,14 @@ All endpoints are under `/api`. `GET /api/app` sets the CSRF cookie; unsafe meth
 | Media settings | `GET/PUT settings/media`, `GET settings/media/elevenlabs/voices`, `GET settings/media/elevenlabs/models` |
 | Narration | `GET/PUT settings/narration`, `GET settings/narration/edge/voices?refresh=1`, `POST narration/preview` (job; ElevenLabs uses credits), `GET narration/previews/<job>` |
 | Import choices | `GET settings/import-conflicts`, `POST settings/import-conflicts/<id>` |
-| Projects | `GET/POST projects`, `GET/PATCH/DELETE projects/<id>` (PATCH accepts `title` and `personality`), `POST projects/<id>/messages` (job), `POST projects/<id>/production` (job), `POST projects/<id>/production/rerun` (job, optional `from_stage`), `POST projects/import-legacy` |
+| Projects | `GET/POST projects`, `GET/PATCH/DELETE projects/<id>` (PATCH accepts `title` and `personality`), `POST projects/<id>/messages` (job), `POST projects/<id>/production` (job), `POST projects/<id>/production/rerun` (job, optional `from_stage`), `GET projects/<id>/exports/<captions.srt\|captions.vtt\|credits.txt>` (free; 409 `no_render` before the first verified render), `POST projects/import-legacy` |
 | Scene images | `POST projects/<id>/images/search` (`source`: `auto`, `pexels`, `pixabay`, `wikimedia`, `openverse`, `brave`, `url`, `webpage`, `link` for a pasted Google Images result, page or image link; optional `scene_index` adds a metadata assessment), `POST projects/<id>/images/check` (job: vision check of up to six `candidate_ids` for a `scene_index`; one paid model call), `POST projects/<id>/images/download` (by `candidate_id`, optional `scene_index`, `illustrative`), `POST projects/<id>/images/upload` (multipart `file`, `scene_index`), `PUT projects/<id>/scenes/<n>/image` (`asset_id`, `null`, or `title_card: true`) |
 | Jobs | `GET jobs`, `GET jobs/<id>?after=`, `POST jobs/<id>/cancel`, `POST jobs/<id>/retry`, `POST jobs/<id>/retry-narration` (optional `provider`) |
 | Agents | `GET agents/registry`, `GET agents/status`, `POST agents/<slug>` (job) |
 | Media | `GET media`, `DELETE media/<id>`, `GET media/<id>/file` (supports `Range`) |
-| Tools | `GET pexels/search`, `GET pexels/photos/search`, `GET pexels/videos/search`, `GET wikipedia/search`, `GET weather`, `GET time`, `GET pokemon/<id>` |
-| Render tools (jobs) | `POST shorts/generate-text-video`, `POST shorts/generate-sound-video`, `POST shorts/generate-audio-video`, `POST lofi/generate-video`, `POST video-producer/text-short`, `POST video-producer/sound-short` |
-| Legacy | `GET chat/health`, `GET chat/videos`, `GET chat/videos/<file>`, `GET chat/audio/<file>` |
+| Tools (not used by the web app; kept as API) | `GET pexels/search`, `GET pexels/photos/search`, `GET pexels/videos/search`, `GET wikipedia/search`, `GET weather`, `GET time`, `GET pokemon/<id>` |
+| Render tools (jobs; not used by the web app) | `POST shorts/generate-text-video`, `POST shorts/generate-sound-video`, `POST shorts/generate-audio-video`, `POST lofi/generate-video`, `POST video-producer/text-short`, `POST video-producer/sound-short` |
+| Legacy (not used by the web app) | `GET chat/health`, `GET chat/videos`, `GET chat/videos/<file>`, `GET chat/audio/<file>` |
 
 `<service>` is one of `openrouter`, `gemini`, `anthropic`, `elevenlabs`, `pexels`, `pixabay`,
 `brave`.
@@ -493,6 +551,8 @@ All endpoints are under `/api`. `GET /api/app` sets the CSRF cookie; unsafe meth
 - Niche subjects often have no licensed image at all. Expect *No suitable image* scenes and use
   upload, a URL or a title card for them.
 - There is no image-generation integration.
+- The MCP server only inspects and validates. Starting chats, productions and renders stays
+  in the app, behind your click.
 - Google Images is never automated or scraped: you search in your own browser and paste a
   result. Pasted links don't always lead to a usable original (JavaScript-only pages, paywalls,
   hotlink protection), and their rights always need your review.

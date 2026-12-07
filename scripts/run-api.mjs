@@ -1,19 +1,5 @@
 import { spawn } from 'node:child_process'
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const apiDir = path.resolve(__dirname, '..', 'api')
-const isWin = process.platform === 'win32'
-const venvPython = isWin
-  ? path.join(apiDir, '.venv', 'Scripts', 'python.exe')
-  : path.join(apiDir, '.venv', 'bin', 'python')
-const python = fs.existsSync(venvPython)
-  ? venvPython
-  : isWin
-    ? 'python'
-    : 'python3'
+import { apiDir, venvPythonOrExit } from './python.mjs'
 
 const host = process.env.FRAMEFUSION_HOST || '127.0.0.1'
 const port = process.env.FRAMEFUSION_PORT || '8000'
@@ -30,6 +16,8 @@ if (!loopback.has(host) && !allowRemote) {
   )
   process.exit(1)
 }
+
+const python = venvPythonOrExit()
 
 // The background job runner lives inside this process, so run a single server process.
 const args = ['manage.py', 'runserver', `${host}:${port}`]

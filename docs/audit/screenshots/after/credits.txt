@@ -1,0 +1,25 @@
+Credits for “How bees make honey”
+Generated with FrameFusion.
+
+Images
+  Scene 1: honeybee lavender flower photo 1 by E2E Fixture
+    Licence: CC0 1.0 · Source: openverse
+    Licence URL: https://creativecommons.org/publicdomain/zero/1.0/
+    Source page: https://images.framefusion-e2e.test/page/c2440bb2db74
+  Scene 2: honeycomb frame beekeeper photo 1 by E2E Fixture
+    Licence: CC0 1.0 · Source: openverse
+    Licence URL: https://creativecommons.org/publicdomain/zero/1.0/
+    Source page: https://images.framefusion-e2e.test/page/1c4c2f3ff188
+  Scene 3: bees fanning nectar hive photo 1 by E2E Fixture
+    Licence: CC0 1.0 · Source: openverse
+    Licence URL: https://creativecommons.org/publicdomain/zero/1.0/
+    Source page: https://images.framefusion-e2e.test/page/cab5218e692e
+  Scene 4: golden honey jar table photo 1 by E2E Fixture
+    Licence: CC0 1.0 · Source: openverse
+    Licence URL: https://creativecommons.org/publicdomain/zero/1.0/
+    Source page: https://images.framefusion-e2e.test/page/ee2fad71589d
+
+Narration
+  Edge TTS (Microsoft) · en-US-EmmaMultilingualNeural
+
+Licences are reported by each source and were not verified by FrameFusion.

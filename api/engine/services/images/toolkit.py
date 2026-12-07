@@ -604,11 +604,16 @@ class ImageToolkit:
         verified = (
             "visually checked" if assessment.verification == "vision" else "visually unverified"
         )
+        # Assessment reasons are whole sentences: join them with a space, and only add
+        # the verification note when the text doesn't already say it.
+        why = (reason.strip() or " ".join(assessment.reasons[:2]))[:300]
+        if verified not in why:
+            why = f"{why} ({verified})"
         work.selected = SceneAsset(
             scene_index=scene_index,
             asset_id=saved["asset_id"],
             candidate_id=candidate_id,
-            reason=(reason.strip() or "; ".join(assessment.reasons[:2]))[:300] + f" ({verified})",
+            reason=why,
             selected_by="visual",
             verification=assessment.verification,
             rights_status=candidate.rights_status,

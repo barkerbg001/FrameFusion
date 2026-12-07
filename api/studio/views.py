@@ -4,7 +4,9 @@ import uuid
 from typing import Any, Literal
 
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, IntegerField, OuterRef, QuerySet, Subquery, Value
+from django.db.models.functions import Coalesce
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from pydantic import BaseModel, Field
 from rest_framework import status
@@ -23,7 +25,7 @@ from engine.services.images.toolkit import ImageToolError
 from engine.services.images.variants import VARIANT_SUFFIX
 from providers.services import readiness
 
-from . import images, jobs, legacy
+from . import exports, images, jobs, legacy
 from .agent_specs import AGENT_SPECS
 from .handlers import preview_file
 from .media import MEDIA_TYPES, asset_payload, generated_file
@@ -159,6 +161,17 @@ def _title_from(text: str) -> str:
 # --- Projects ----------------------------------------------------------------------------
 
 
+def _count_per_project(queryset: QuerySet[Any]) -> Coalesce:
+    counted = (
+        queryset.filter(project=OuterRef("pk"))
+        .order_by()
+        .values("project")
+        .annotate(total=Count("pk"))
+        .values("total")[:1]
+    )
+    return Coalesce(Subquery(counted, output_field=IntegerField()), Value(0))
+
+
 class ProjectListView(APIView):
     def get(self, request: Request) -> Response:
         last_message = Message.objects.filter(project=OuterRef("pk")).order_by("-created_at", "-id")
@@ -166,10 +179,12 @@ class ProjectListView(APIView):
         projects = (
             Project.objects.all()
             .annotate(
-                message_count=Count("messages", distinct=True),
-                media_count=Count("media", distinct=True),
-                video_count=Count(
-                    "media", filter=Q(media__kind=MediaAsset.Kind.VIDEO), distinct=True
+                # Separate subqueries: counting two joined relations in one query multiplied
+                # every project's messages by its media files before DISTINCT removed them.
+                message_count=_count_per_project(Message.objects.all()),
+                media_count=_count_per_project(MediaAsset.objects.all()),
+                video_count=_count_per_project(
+                    MediaAsset.objects.filter(kind=MediaAsset.Kind.VIDEO)
                 ),
                 last_message=Subquery(last_message.values("content")[:1]),
                 latest_job_status=Subquery(latest_job.values("status")[:1]),
@@ -267,6 +282,9 @@ def _submit_production(
     retry_of: GenerationJob | None = None,
 ) -> tuple[Message, GenerationJob]:
     with transaction.atomic():
+        # Checked again inside the transaction: SQLite runs it with BEGIN IMMEDIATE, so two
+        # requests racing past the first check cannot both start a (paid) job.
+        _require_idle(project)
         message = Message.objects.create(project=project, role=Message.Role.USER, content=summary)
         project.save(update_fields=["title", "updated_at"])
         job = GenerationJob.objects.create(
@@ -318,6 +336,7 @@ class ProjectMessagesView(APIView):
         require_ready(ALL_ROUTES)
         _require_idle(project)
         with transaction.atomic():
+            _require_idle(project)  # again under the write lock, see _submit_production
             message = Message.objects.create(
                 project=project, role=Message.Role.USER, content=body.content.strip()
             )
@@ -367,6 +386,19 @@ class ProjectProductionView(APIView):
             {"message": message_payload(message), "job": job_payload(job, events_after=0)},
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class ProjectExportView(APIView):
+    """Captions (SRT, WebVTT) and credits for the latest verified render. Free: nothing
+    is generated, the files are built from what the production recorded."""
+
+    def get(self, request: Request, project_id: uuid.UUID, name: str) -> HttpResponse:
+        project = get_project(project_id)
+        body, content_type, filename = exports.build(project, name)
+        response = HttpResponse(body, content_type=content_type)
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class ProjectRerunView(APIView):
@@ -590,8 +622,9 @@ class JobRetryView(APIView):
         if job.status == GenerationJob.Status.SUCCEEDED:
             raise ApiError("This job already succeeded.", status_code=409, code="job_succeeded")
         routes: tuple[Route, ...] = (
+            # Narration and render jobs call no model, so they never need an AI key.
             ()
-            if job.kind == GenerationJob.Kind.NARRATION
+            if job.kind in (GenerationJob.Kind.NARRATION, GenerationJob.Kind.RENDER)
             else AGENT_SPECS[job.input.get("slug", "")].routes
             if job.kind == GenerationJob.Kind.AGENT and job.input.get("slug") in AGENT_SPECS
             else ALL_ROUTES
@@ -759,8 +792,9 @@ class AgentJobView(APIView):
         spec = AGENT_SPECS.get(slug)
         if spec is None:
             raise ApiError(f"Unknown agent “{slug}”.", status_code=404, code="unknown_agent")
-        payload = request.data if isinstance(request.data, dict) else {}
-        project_id = payload.pop("project_id", None) if isinstance(payload, dict) else None
+        # A copy: form-encoded bodies arrive as an immutable QueryDict.
+        payload = dict(request.data.items()) if hasattr(request.data, "items") else {}
+        project_id = payload.pop("project_id", None)
         validate(spec.request_model, payload)
         require_ready(spec.routes)
         project = None
@@ -769,6 +803,7 @@ class AgentJobView(APIView):
                 project = get_project(uuid.UUID(str(project_id)))
             except ValueError as exc:
                 raise ApiError("Invalid project id.", code="invalid_id") from exc
+            _require_idle(project)
         job = GenerationJob.objects.create(
             project=project,
             kind=GenerationJob.Kind.AGENT,

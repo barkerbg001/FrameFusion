@@ -334,7 +334,7 @@ fieldset legend {
 }
 
 .field-inline {
-  grid-template-columns: auto minmax(0, 220px);
+  grid-template-columns: auto minmax(0, 300px);
   align-items: center;
 }
 
@@ -1005,10 +1005,11 @@ fieldset legend {
 
 /* Toasts */
 
+/* Top right: at the bottom they covered the composer's Send / Start production button. */
 .toasts {
   position: fixed;
+  top: var(--space-4);
   right: var(--space-4);
-  bottom: var(--space-4);
   z-index: 60;
   display: grid;
   gap: var(--space-2);
@@ -1058,7 +1059,7 @@ fieldset legend {
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(-6px);
   }
 }
 
@@ -3064,6 +3065,116 @@ img.player {
   gap: var(--space-2);
 }
 
+.shortcut-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0;
+  font-size: var(--fs-sm);
+}
+
+.shortcut-list dt {
+  display: flex;
+  gap: 4px;
+}
+
+.shortcut-list dd {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+kbd {
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.shortcuts-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.orchestrator-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--tone, var(--accent));
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+}
+
+.strip-routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.strip-routes li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.strip-routes code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 28ch;
+}
+
+.strip-routes .warn {
+  color: var(--warn);
+}
+
+.automation-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.plain-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: var(--fs-sm);
+}
+
+.code-block {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.export-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .export-group .activity-label {
   display: flex;
   align-items: center;
@@ -3986,6 +4097,10 @@ button.wizard-step-button:hover {
     grid-template-rows: var(--topbar-height) minmax(0, 1fr);
   }
 
+  .toasts {
+    top: calc(var(--topbar-height) + var(--space-2));
+  }
+
   .topbar {
     position: sticky;
     top: 0;
@@ -4158,6 +4273,21 @@ button.wizard-step-button:hover {
 @media (max-width: 560px) {
   .composer-hint {
     display: none;
+  }
+
+  /* The title used to collapse to nothing and the personality chip was cut off. */
+  .project-header {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .project-title,
+  .project-actions {
+    flex: 1 1 100%;
+  }
+
+  .project-actions {
+    flex-wrap: wrap;
   }
 
   .composer-foot {

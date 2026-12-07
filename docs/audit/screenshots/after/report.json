@@ -1,0 +1,115 @@
+{
+  "base": "http://localhost:5180",
+  "results": [
+    {
+      "name": "first launch opens the setup guide",
+      "ok": true,
+      "ms": 3970
+    },
+    {
+      "name": "save and test an AI provider key",
+      "ok": true,
+      "ms": 1269
+    },
+    {
+      "name": "choose and save models",
+      "ok": true,
+      "ms": 893
+    },
+    {
+      "name": "skip optional steps and finish",
+      "ok": true,
+      "ms": 2976
+    },
+    {
+      "name": "start a project from an idea and get a chat reply",
+      "ok": true,
+      "ms": 1396
+    },
+    {
+      "name": "run a full production to a verified MP4",
+      "ok": true,
+      "ms": 51997
+    },
+    {
+      "name": "composer is ready again once the production ends",
+      "ok": true,
+      "ms": 12
+    },
+    {
+      "name": "scenes tab lists every scene with its image or gap",
+      "ok": true,
+      "ms": 761
+    },
+    {
+      "name": "fill a scene gap from a licensed search and re-render",
+      "ok": true,
+      "ms": 66557
+    },
+    {
+      "name": "captions and credits download from the Exports tab",
+      "ok": true,
+      "ms": 1162
+    },
+    {
+      "name": "keyboard shortcuts open and close",
+      "ok": true,
+      "ms": 623
+    },
+    {
+      "name": "project survives a reload",
+      "ok": true,
+      "ms": 1082
+    },
+    {
+      "name": "recovery: a missing project shows a way back",
+      "ok": true,
+      "ms": 510
+    },
+    {
+      "name": "media, agents and settings pages render",
+      "ok": true,
+      "ms": 1585
+    },
+    {
+      "name": "phone-size studio and project",
+      "ok": true,
+      "ms": 1718
+    },
+    {
+      "name": "light theme renders",
+      "ok": true,
+      "ms": 573
+    }
+  ],
+  "timings": {
+    "firstPaintToWelcomeMs": 1812,
+    "productionMs": 51347,
+    "rerenderMs": 65054
+  },
+  "consoleErrors": [
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED",
+    "Failed to load resource: net::ERR_NAME_NOT_RESOLVED"
+  ]
+}

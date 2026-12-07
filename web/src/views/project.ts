@@ -1,5 +1,6 @@
 import {
   ApiError,
+  exportUrl,
   isTerminal,
   narration,
   ROUTES,
@@ -47,6 +48,8 @@ import {
   loadingState,
   settingsHref,
   setupNotice,
+  shortcutsDialog,
+  typingTarget,
 } from './common.ts'
 import { edgeVoiceMeta, loadEdgeVoices, narrationSummary } from './integrations.ts'
 import { attachmentView, mediaThumb } from './media.ts'
@@ -192,6 +195,7 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
   let watcher: JobWatcher | null = null
   let mode: Mode = 'chat'
   let disposed = false
+  let submitting = false
   let tick = 0
 
   // --- Static structure --------------------------------------------------------------
@@ -372,12 +376,33 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
   )
   paintTabs()
 
-  const conversation = h('section', { class: 'conversation', 'aria-label': 'Conversation' }, thread, notice, composer)
+  const progressStatus = h('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' })
+  function announce(text: string): void {
+    if (progressStatus.textContent !== text) progressStatus.textContent = text
+  }
+  const conversation = h('section', { class: 'conversation', 'aria-label': 'Conversation' }, thread, progressStatus, notice, composer)
 
   const page = h(
     'div',
     { class: 'page-project' },
-    h('header', { class: 'project-header' }, titleSlot, h('div', { class: 'project-actions' }, personalitySlot, narrationChip, panelToggle, deleteButton)),
+    h(
+      'header',
+      { class: 'project-header' },
+      titleSlot,
+      h(
+        'div',
+        { class: 'project-actions' },
+        personalitySlot,
+        narrationChip,
+        panelToggle,
+        h(
+          'button',
+          { type: 'button', class: 'icon-button', 'aria-label': 'Keyboard shortcuts', title: 'Keyboard shortcuts (?)', 'aria-keyshortcuts': '?', onclick: () => shortcutsDialog(SHORTCUTS) },
+          icon('keyboard', 18),
+        ),
+        deleteButton,
+      ),
+    ),
     conversation,
     panel,
   )
@@ -396,10 +421,6 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
     modeButtons.forEach((button, index) => button.setAttribute('aria-pressed', String((index === 0 ? 'chat' : 'production') === mode)))
     productionOptions.hidden = mode !== 'production'
     input.placeholder = mode === 'chat' ? 'Message the orchestrator…' : 'What should we produce? e.g. “A 40-second short on how bees make honey”'
-    composerHint.textContent =
-      mode === 'chat'
-        ? 'Enter to send · Shift+Enter for a new line'
-        : 'The orchestrator runs each stage through its specialists and reuses verified work. Rendering can take several minutes.'
     replace(sendButton, icon(mode === 'chat' ? 'send' : 'film', 16), h('span', null, mode === 'chat' ? 'Send' : 'Start production'))
     updateComposer()
     input.focus()
@@ -414,14 +435,15 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
     const needed = mode === 'chat' ? ['planner'] : ['planner', 'production']
     const blocked = setupNotice(readiness, needed)
     replace(notice, blocked)
-    const disabled = busy() || Boolean(blocked)
+    const disabled = busy() || submitting || Boolean(blocked)
     sendButton.disabled = disabled
     input.readOnly = busy()
-    if (busy()) {
-      composerHint.textContent = `${speakerName()} is working. You can cancel from Activity.`
-    } else if (mode === 'chat') {
-      composerHint.textContent = 'Enter to send · Shift+Enter for a new line'
-    }
+    // Always repaint the hint: it used to keep saying "is working" after a production ended.
+    composerHint.textContent = busy()
+      ? `${speakerName()} is working. You can cancel from Activity.`
+      : mode === 'chat'
+        ? 'Enter to send · Shift+Enter for a new line'
+        : 'Ctrl+Enter to start · Each stage is checked and verified work is reused. Rendering can take several minutes.'
   }
 
   function autoGrow(): void {
@@ -431,7 +453,8 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
 
   input.addEventListener('input', autoGrow)
   input.addEventListener('keydown', (event) => {
-    if (mode === 'chat' && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    const ctrlEnter = event.key === 'Enter' && (event.ctrlKey || event.metaKey)
+    if (ctrlEnter || (mode === 'chat' && event.key === 'Enter' && !event.shiftKey && !event.isComposing)) {
       event.preventDefault()
       composer.requestSubmit()
     }
@@ -444,11 +467,14 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
 
   async function submit(): Promise<void> {
     const text = input.value.trim()
-    if (!text || busy() || !detail) return
+    // `submitting` covers the gap before the POST returns a job: a quick double Enter
+    // (requestSubmit ignores the disabled button) must not start two paid jobs.
+    if (!text || busy() || submitting || !detail) return
     if (mode === 'production' && text.length < 5) {
       toast('Describe the video in a few more words.', 'error')
       return
     }
+    submitting = true
     sendButton.disabled = true
     try {
       if (mode === 'chat') {
@@ -480,6 +506,7 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
       }
       toast(errorMessage(error), 'error', 8000)
     } finally {
+      submitting = false
       updateComposer()
     }
   }
@@ -506,7 +533,15 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
         void onJobDone()
       },
       onError(error) {
-        toast(`Lost track of the job: ${error.message}`, 'error')
+        if (error.status === 404) {
+          // The job is gone (for example its project was deleted elsewhere): stop showing it
+          // as running so the composer unlocks, and reload what is left.
+          job = null
+          events = []
+          void reload(false)
+          return
+        }
+        toast(`Lost track of the job: ${error.message}. It keeps running on the server; reload to check on it.`, 'error')
       },
     })
   }
@@ -856,7 +891,9 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
     if (job && job.kind === 'narration' && (job.status === 'failed' || job.status === 'cancelled') && !shown.has(job.id)) {
       items.push(failureCard(job, true))
     }
-    items.push(h('div', { class: 'pending-slot' }))
+    // The pending card is repainted on every poll; screen readers get progress from
+    // `progressStatus` instead, which changes only when the step text changes.
+    items.push(h('div', { class: 'pending-slot', 'aria-hidden': 'true' }))
     replace(thread, items)
     renderPending()
     if (nearBottom || busy()) thread.scrollTop = thread.scrollHeight
@@ -1009,8 +1046,10 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
     if (!slot) return
     if (!job || isTerminal(job.status)) {
       replace(slot)
+      announce('')
       return
     }
+    announce(latestMessage())
     const look = personality(jobPersonality())
     const specialist = activeSpecialist()
     replace(
@@ -1929,6 +1968,26 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
       )
       return
     }
+    const rendered = detail.production.tasks.some((t) => t.stage === 'render' && (t.status === 'verified' || t.status === 'completed'))
+    const sidecars = rendered
+      ? h(
+          'section',
+          { class: 'export-group export-sidecars' },
+          h('h3', { class: 'activity-label' }, icon('download', 14), 'Captions and credits'),
+          h('p', { class: 'field-hint' }, 'Built from the latest render: captions follow the narration timing, credits list every image’s licence and source.'),
+          h(
+            'div',
+            { class: 'export-links' },
+            ([
+              ['captions.srt', 'Captions (SRT)'],
+              ['captions.vtt', 'Captions (WebVTT)'],
+              ['credits.txt', 'Credits'],
+            ] as const).map(([name, label]) =>
+              h('a', { class: 'button button-small', href: exportUrl(projectId, name), download: '' }, icon('download', 14), label),
+            ),
+          ),
+        )
+      : null
     const groups: { kind: MediaAsset['kind']; label: string; glyph: string }[] = [
       { kind: 'video', label: 'Final cuts', glyph: 'video' },
       { kind: 'audio', label: 'Narration and audio', glyph: 'sound' },
@@ -1936,6 +1995,7 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
     ]
     replace(
       mediaSection,
+      sidecars,
       groups.map((group) => {
         const assets = detail!.media.filter((asset) => asset.kind === group.kind)
         if (!assets.length) return null
@@ -1964,11 +2024,51 @@ export function projectView(outlet: HTMLElement, params: Record<string, string>)
     if (label) label.textContent = ` · ${elapsedText(job)}`
   }, 1000)
 
+  // Keyboard shortcuts (listed with "?"). None of them starts a job.
+  const SHORTCUTS: [string, string][] = [
+    ['/', 'Focus the message box'],
+    ['Enter', 'Send a chat message'],
+    ['Ctrl Enter', 'Send, or start the production in Full production mode'],
+    ['Alt C', 'Switch to chat'],
+    ['Alt P', 'Switch to full production'],
+    ['1 2 3 4', 'Open Activity, Scenes, Narration or Exports'],
+    ['Esc', 'Close the side panel on small screens'],
+    ['?', 'Show these shortcuts'],
+  ]
+  function onShortcut(event: KeyboardEvent): void {
+    if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+    if (event.altKey && !event.ctrlKey && !event.metaKey && (event.code === 'KeyC' || event.code === 'KeyP')) {
+      event.preventDefault()
+      setMode(event.code === 'KeyC' ? 'chat' : 'production')
+      return
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || typingTarget(event)) return
+    if (event.key === '/') {
+      event.preventDefault()
+      input.focus()
+    } else if (event.key === '?') {
+      event.preventDefault()
+      shortcutsDialog(SHORTCUTS)
+    } else if (['1', '2', '3', '4'].includes(event.key)) {
+      const def = tabDefs[Number(event.key) - 1]
+      if (def) {
+        event.preventDefault()
+        openTab(def.id)
+        tabButtons[Number(event.key) - 1]?.focus()
+      }
+    } else if (event.key === 'Escape' && page.classList.contains('panel-open')) {
+      setPanel(false)
+      panelToggle.focus()
+    }
+  }
+  document.addEventListener('keydown', onShortcut)
+
   void reload(true)
   if (!state.readiness) void refreshReadiness().then(updateComposer).catch(() => {})
 
   return () => {
     disposed = true
+    document.removeEventListener('keydown', onShortcut)
     watcher?.stop()
     window.clearInterval(tick)
     document.title = 'FrameFusion'

@@ -110,3 +110,6 @@ pnpm-debug.log*
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+
+# End-to-end run output (npm run e2e -- --out e2e-artifacts)
+/e2e-artifacts/

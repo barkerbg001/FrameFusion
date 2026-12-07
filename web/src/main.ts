@@ -27,17 +27,22 @@ route('/agents', 'agents', agentsView)
 route('/settings', 'settings', settingsView)
 route('/settings/:section', 'settings', settingsView)
 route('/new', 'studio', (outlet) => {
+  let left = false
   replace(outlet, h('div', { class: 'page' }, loadingState('Creating project…')))
   studio
     .createProject()
     .then((project) => {
       upsertProject(project)
-      window.location.replace(`#/projects/${project.id}`)
+      // Don't yank the user back if they navigated elsewhere while it was being created.
+      if (!left) window.location.replace(`#/projects/${project.id}`)
     })
     .catch((error) => {
       toast(errorMessage(error), 'error')
-      window.location.replace('#/')
+      if (!left) window.location.replace('#/')
     })
+  return () => {
+    left = true
+  }
 })
 
 function teardown(): void {

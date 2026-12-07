@@ -9,6 +9,7 @@ urlpatterns = [
     path("projects/<uuid:project_id>/messages", views.ProjectMessagesView.as_view()),
     path("projects/<uuid:project_id>/production", views.ProjectProductionView.as_view()),
     path("projects/<uuid:project_id>/production/rerun", views.ProjectRerunView.as_view()),
+    path("projects/<uuid:project_id>/exports/<str:name>", views.ProjectExportView.as_view()),
     path("projects/<uuid:project_id>/images/search", views.ProjectImageSearchView.as_view()),
     path("projects/<uuid:project_id>/images/download", views.ProjectImageDownloadView.as_view()),
     path("projects/<uuid:project_id>/images/upload", views.ProjectImageUploadView.as_view()),

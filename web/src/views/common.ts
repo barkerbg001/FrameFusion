@@ -299,3 +299,34 @@ export function focusHeading(outlet: HTMLElement): void {
   const heading = outlet.querySelector<HTMLElement>('[data-autofocus]')
   heading?.focus({ preventScroll: true })
 }
+
+/** True when a key press belongs to a text field and must not trigger a shortcut. */
+export function typingTarget(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null
+  if (!target) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+}
+
+/** A small modal listing keyboard shortcuts (native <dialog>: focus trap and Escape). */
+export function shortcutsDialog(shortcuts: [keys: string, action: string][]): void {
+  if (document.querySelector('dialog.shortcuts-dialog')) return
+  const dialog = h(
+    'dialog',
+    { class: 'dialog shortcuts-dialog', 'aria-labelledby': 'shortcuts-title' },
+    h(
+      'form',
+      { method: 'dialog' },
+      h('h2', { id: 'shortcuts-title' }, icon('keyboard', 18), 'Keyboard shortcuts'),
+      h(
+        'dl',
+        { class: 'shortcut-list' },
+        shortcuts.flatMap(([keys, action]) => [h('dt', null, keys.split(' ').map((k) => h('kbd', null, k))), h('dd', null, action)]),
+      ),
+      h('p', { class: 'field-hint' }, 'Shortcuts never start paid work on their own: starting a chat or production still needs Enter or Ctrl+Enter in the message box.'),
+      h('div', { class: 'dialog-actions' }, h('button', { type: 'submit', class: 'button', autofocus: true }, 'Close')),
+    ),
+  )
+  dialog.addEventListener('close', () => dialog.remove())
+  document.body.appendChild(dialog)
+  dialog.showModal()
+}

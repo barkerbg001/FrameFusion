@@ -1,0 +1,31 @@
+1
+00:00:00,000 --> 00:00:01,923
+A foraging bee visits hundreds
+
+2
+00:00:01,923 --> 00:00:03,846
+of flowers to gather nectar.
+
+3
+00:00:03,846 --> 00:00:06,154
+Back at the hive, nectar is
+
+4
+00:00:06,154 --> 00:00:08,077
+passed from bee to bee.
+
+5
+00:00:08,077 --> 00:00:09,615
+Workers fan their wings
+
+6
+00:00:09,615 --> 00:00:11,154
+until the water evaporates.
+
+7
+00:00:11,154 --> 00:00:13,077
+What is left is honey,
+
+8
+00:00:13,077 --> 00:00:15,000
+sealed in wax for winter.

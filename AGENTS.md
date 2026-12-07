@@ -8,7 +8,7 @@ FrameFusion is **single-user with no login**:
 
 - one `AppSettings` row (theme, onboarding progress, AI and media preferences);
 - one encrypted `ProviderCredential` per service: `openrouter`, `gemini`, `anthropic`,
-  `elevenlabs`, `pexels`;
+  `elevenlabs`, `pexels`, `pixabay`, `brave`;
 - protection comes from localhost-only hosts and origins, a cross-site guard and CSRF
   (`common/security.py`).
 
@@ -19,6 +19,9 @@ FrameFusion is **single-user with no login**:
 - Run: `npm run dev` (API `127.0.0.1:8000`, web `localhost:5173`, Vite proxies `/api`)
 - Before finishing a change: `npm run ci` and `npm run typecheck:web`
   (build, ruff check + format check, mypy, `makemigrations --check`, pytest)
+- End to end with fake providers (no keys, no network): `npm run e2e:server`, `npm run e2e:web`,
+  `npm run e2e` (see `docs/testing.md`; skill `.claude/skills/framefusion-verify-change`)
+- If API commands say `api/.venv is not usable`, run `npm run setup` (it recreates the venv)
 - Django commands: `npm run manage -- <command>`; new migrations: `npm run manage -- makemigrations`
 - Database upgrade from the multi-account version: `npm run migrate` (runs `upgrade_single_user`);
   differing settings are resolved with `resolve_import_conflicts` or in Settings → Data
@@ -50,6 +53,11 @@ FrameFusion is **single-user with no login**:
 - Work that calls a model or renders media must run as a `GenerationJob` (`studio/jobs.py`) and
   return `202`; keep transactions short and call `jobs.submit` outside `transaction.atomic`.
 - Views stay thin: orchestration lives in `engine/`, provider code in `providers/clients/`.
+- Import provider SDKs and MoviePy lazily (`engine.lazy.LazyModule`); a module-level import
+  of them adds seconds to every API start, command and test run.
+- The MCP server (`studio/mcp_tools.py`, `manage.py mcp_server`, `docs/mcp.md`) is read-only
+  by default and must never offer tools that start paid work, return keys or take file paths.
+  It runs in its own process, so it must not call `jobs.recover_interrupted_jobs`.
 - Tests mock providers (`tests/conftest.py` `fake_providers`, `httpx.MockTransport` for media
   clients) and must not hit the network.
 

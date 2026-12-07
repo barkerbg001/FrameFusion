@@ -268,8 +268,17 @@ export function modelsForm(options: ModelsFormOptions): HTMLElement {
     Boolean(options.providerStates.find((p) => p.provider === name)?.configured)
 
   // A provider <select> plus a model picker fed by live discovery (or the fallback list).
-  function modelChooser(idPrefix: string, initial: ModelChoice | null, onChange: (choice: ModelChoice | null) => void): HTMLElement {
-    let provider: ProviderName | null = initial?.provider ?? null
+  function modelChooser(
+    idPrefix: string,
+    initial: ModelChoice | null,
+    onChange: (choice: ModelChoice | null) => void,
+    autoPick = false,
+  ): HTMLElement {
+    // First setup with exactly one saved AI key: start from that provider and its suggested
+    // model instead of two empty dropdowns. The user still reviews and saves the choice.
+    const onlyConfigured = AI_PROVIDERS.filter((name) => providerConfigured(name))
+    let suggest = autoPick && !initial && onlyConfigured.length === 1
+    let provider: ProviderName | null = initial?.provider ?? (suggest ? onlyConfigured[0]! : null)
     let model = initial?.model ?? ''
 
     const providerSelect = h(
@@ -323,6 +332,8 @@ export function modelsForm(options: ModelsFormOptions): HTMLElement {
       try {
         const response = await loadModels(provider, force)
         const ids = response.models.map((m) => m.id)
+        if (suggest && !model && response.suggested && ids.includes(response.suggested)) model = response.suggested
+        suggest = false
         const custom = Boolean(model) && !ids.includes(model)
         replace(
           modelSelect,
@@ -350,6 +361,7 @@ export function modelsForm(options: ModelsFormOptions): HTMLElement {
     }
 
     providerSelect.addEventListener('change', () => {
+      suggest = false
       provider = (providerSelect.value || null) as ProviderName | null
       model = ''
       void fillModels()
@@ -521,10 +533,15 @@ export function modelsForm(options: ModelsFormOptions): HTMLElement {
       null,
       h('legend', null, 'Default model'),
       h('p', { class: 'field-hint' }, 'Used by the orchestrator and its specialists unless you override a route below. Both personalities use the same models. FrameFusion never switches providers on its own.'),
-      modelChooser('default', defaultChoice, (choice) => {
-        defaultChoice = choice
-        paintGeneration()
-      }),
+      modelChooser(
+        'default',
+        defaultChoice,
+        (choice) => {
+          defaultChoice = choice
+          paintGeneration()
+        },
+        true,
+      ),
     ),
     h('fieldset', null, h('legend', null, 'Per-route models'), overrideBlock('planner'), overrideBlock('production')),
     h('fieldset', null, h('legend', null, 'Generation'), generation),
@@ -1207,8 +1224,19 @@ export function narrationPanel(options: NarrationPanelOptions = {}): HTMLElement
     })
     previewCount.textContent = `${previewText.value.length}/${max}`
 
+    // The panel has no explicit teardown (Settings and the setup guide both embed it), so
+    // a preview that finishes after the user has navigated away must not start playing.
+    function detached(): boolean {
+      if (previewPlayer.isConnected) return false
+      watcher?.stop()
+      watcher = null
+      previewPlayer.pause()
+      return true
+    }
+
     function previewDone(job: Job): void {
       watcher = null
+      if (detached()) return
       previewButton.disabled = false
       if (job.status === 'succeeded') {
         const result = job.result as unknown as NarrationPreviewResult | null
@@ -1258,9 +1286,13 @@ export function narrationPanel(options: NarrationPanelOptions = {}): HTMLElement
           previewDone(job)
         } else {
           watcher = watchJob(job.id, {
-            onUpdate: () => {},
+            onUpdate: () => {
+              detached()
+            },
             onDone: previewDone,
             onError: (error) => {
+              watcher?.stop()
+              watcher = null
               previewButton.disabled = false
               replace(previewStatus, h('span', { class: 'form-error' }, errorMessage(error)))
             },

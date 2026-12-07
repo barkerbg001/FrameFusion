@@ -23,9 +23,14 @@
     "typecheck:api": "node scripts/run-api-tool.mjs mypy",
     "typecheck:web": "npm run typecheck --prefix web",
     "check:migrations": "node scripts/run-api-tool.mjs manage makemigrations --check --dry-run",
+    "e2e:server": "node scripts/e2e-server.mjs",
+    "e2e:web": "node scripts/e2e-web.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "mcp": "node scripts/mcp.mjs",
     "ci": "npm run build && npm run lint:api && node scripts/run-api-tool.mjs ruff format --check . && npm run typecheck:api && npm run check:migrations && npm run test:api"
   },
   "devDependencies": {
-    "concurrently": "^10.0.5"
+    "concurrently": "^10.0.7",
+    "playwright-core": "^1.65.1"
   }
 }

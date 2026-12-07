@@ -11,6 +11,8 @@ interface WatchOptions {
   onError?(error: ApiError): void
 }
 
+const MAX_FAILURES = 30
+
 // Polls /api/jobs/<id> for new events until the job finishes. Fast at first, then
 // slower; slower still while the tab is hidden; backs off on network errors.
 export function watchJob(jobId: string, options: WatchOptions): JobWatcher {
@@ -49,6 +51,15 @@ export function watchJob(jobId: string, options: WatchOptions): JobWatcher {
         return
       }
       if (error instanceof ApiError && failures === 3) options.onError?.(error)
+      if (failures >= MAX_FAILURES) {
+        // About four minutes without an answer: the API is down. Stop polling instead of
+        // retrying forever; the view tells the user to reload once it is back.
+        stopped = true
+        options.onError?.(
+          error instanceof ApiError ? error : new ApiError('The FrameFusion API stopped responding.', 0, 'network', {}),
+        )
+        return
+      }
     }
     if (!stopped) timer = window.setTimeout(() => void tick(), delay())
   }

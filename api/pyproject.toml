@@ -24,7 +24,7 @@ ignore = ["B008"]
 python_version = "3.12"
 explicit_package_bases = true
 mypy_path = "."
-files = ["config", "providers", "studio", "tools", "common", "engine/llm.py", "engine/runtime.py", "engine/paths.py", "engine/integrations.py", "engine/orchestrator", "engine/services/images", "engine/services/timeline.py"]
+files = ["config", "providers", "studio", "tools", "common", "engine/llm.py", "engine/lazy.py", "engine/runtime.py", "engine/paths.py", "engine/integrations.py", "engine/orchestrator", "engine/services/images", "engine/services/timeline.py", "engine/services/exports.py"]
 exclude = ["migrations/"]
 ignore_missing_imports = true
 warn_unused_ignores = false
@@ -36,5 +36,5 @@ module = ["engine.agents.*", "engine.services.*", "engine.schemas.*"]
 ignore_errors = true
 
 [[tool.mypy.overrides]]
-module = ["engine.services.images.*", "engine.services.timeline"]
+module = ["engine.services.images.*", "engine.services.timeline", "engine.services.exports"]
 ignore_errors = false

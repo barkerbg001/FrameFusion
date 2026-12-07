@@ -273,7 +273,7 @@ def fallback_models(provider: str) -> list[ModelInfo]:
     ]
 
 
-def list_models(provider: str, *, refresh: bool = False) -> dict[str, Any]:
+def _discover_models(provider: str, *, refresh: bool) -> dict[str, Any]:
     if not refresh:
         with _cache_lock:
             cached = _model_cache.get(provider)
@@ -299,6 +299,26 @@ def list_models(provider: str, *, refresh: bool = False) -> dict[str, Any]:
     with _cache_lock:
         _model_cache[provider] = (time.monotonic(), models)
     return {"source": "live", "models": [m.to_dict() for m in models], "error": None}
+
+
+def suggested_model(provider: str, model_ids: list[str]) -> str | None:
+    """The first configured fallback model the provider actually offers.
+
+    Lets the setup guide pre-select a sensible model after the first key is saved, so a
+    new user doesn't have to pick one out of hundreds. It is only a pre-selection: nothing
+    runs until the user saves and asks for work.
+    """
+    offered = set(model_ids)
+    for model_id in settings.FRAMEFUSION_FALLBACK_MODELS.get(provider, []):
+        if model_id in offered:
+            return model_id
+    return None
+
+
+def list_models(provider: str, *, refresh: bool = False) -> dict[str, Any]:
+    result = _discover_models(provider, refresh=refresh)
+    result["suggested"] = suggested_model(provider, [m["id"] for m in result["models"]])
+    return result
 
 
 # --- Routing -----------------------------------------------------------------------------

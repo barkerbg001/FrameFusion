@@ -1,0 +1,132 @@
+"""Caption and credits files for a project's latest verified render.
+
+Reads only persisted production tasks and media records; nothing is generated, so
+these downloads are free and instant. See ``engine.services.exports`` for the formats.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from common.http import ApiError
+from engine.services.exports import (
+    credits_text,
+    cues_from_scenes,
+    cues_from_words,
+    to_srt,
+    to_vtt,
+)
+from engine.services.images.candidates import safe_slug
+
+from .models import MediaAsset, ProductionTask, Project
+
+EXPORTS = {
+    "captions.srt": "application/x-subrip; charset=utf-8",
+    "captions.vtt": "text/vtt; charset=utf-8",
+    "credits.txt": "text/plain; charset=utf-8",
+}
+DONE = (ProductionTask.Status.VERIFIED, ProductionTask.Status.COMPLETED)
+
+
+def _latest(project: Project, stage: str) -> ProductionTask | None:
+    return (
+        ProductionTask.objects.filter(project=project, stage=stage).order_by("-created_at").first()
+    )
+
+
+def available(project: Project) -> bool:
+    render = _latest(project, "render")
+    return bool(render and render.status in DONE)
+
+
+def build(project: Project, name: str) -> tuple[str, str, str]:
+    """Return ``(body, content_type, download_filename)`` for one export."""
+    if name not in EXPORTS:
+        raise ApiError("Unknown export.", status_code=404, code="not_found")
+    render = _latest(project, "render")
+    if render is None or render.status not in DONE:
+        raise ApiError(
+            "Render the video first: captions and credits come from the finished render.",
+            status_code=409,
+            code="no_render",
+        )
+    script = _latest(project, "script")
+    scenes = list(((script.output or {}) if script else {}).get("scenes") or [])
+    title = str(((script.output or {}) if script else {}).get("title") or project.title)
+    stem = safe_slug(title, "framefusion", 60)
+
+    if name == "credits.txt":
+        body = _credits(project, title, scenes, render)
+    else:
+        cues = _cues(project, scenes, render)
+        body = to_srt(cues) if name.endswith(".srt") else to_vtt(cues)
+    return body, EXPORTS[name], f"{stem}-{name}"
+
+
+def _cues(project: Project, scenes: list[dict[str, Any]], render: ProductionTask) -> list[Any]:
+    inputs = render.inputs or {}
+    narration_id = inputs.get("narration")
+    narration = _latest(project, "narration")
+    words = (narration.output or {}).get("words") if narration and narration.output else None
+    if narration_id and words and narration and narration.status in DONE:
+        return cues_from_words(words)
+    durations = [float(d) for d in inputs.get("durations") or []]
+    # Narrated: the spoken line per scene. Silent: the on-screen text the video shows.
+    first, second = (
+        ("narration", "on_screen_text") if narration_id else ("on_screen_text", "narration")
+    )
+    texts = [str(scene.get(first) or scene.get(second) or "").strip() for scene in scenes]
+    return cues_from_scenes(texts, durations)
+
+
+def _credits(
+    project: Project, title: str, scenes: list[dict[str, Any]], render: ProductionTask
+) -> str:
+    assets_by_scene = {
+        int(item.get("scene_index", -1)): str(item.get("asset_id") or "")
+        for item in (render.inputs or {}).get("assets") or []
+    }
+    records = {
+        str(asset.pk): asset
+        for asset in MediaAsset.objects.filter(
+            project=project, pk__in=[a for a in assets_by_scene.values() if a]
+        )
+    }
+    entries = []
+    for position in range(len(scenes)):
+        asset = records.get(assets_by_scene.get(position, ""))
+        entries.append(
+            {
+                "index": position,
+                "asset": (
+                    {
+                        "title": asset.title,
+                        "display_name": asset.display_name,
+                        "creator": asset.creator,
+                        "license": asset.license,
+                        "license_url": asset.license_url,
+                        "attribution": asset.attribution,
+                        "source_page_url": asset.source_page_url,
+                        "provider": asset.provider,
+                        "rights_status": asset.rights_status,
+                    }
+                    if asset
+                    else None
+                ),
+            }
+        )
+    narration_task = _latest(project, "narration")
+    narration = None
+    if (render.inputs or {}).get("narration") and narration_task and narration_task.output:
+        narration = {
+            "provider": {"edge": "Edge TTS (Microsoft)", "elevenlabs": "ElevenLabs"}.get(
+                str(narration_task.output.get("provider")), narration_task.output.get("provider")
+            ),
+            "voice": narration_task.output.get("voice", ""),
+        }
+    music = (
+        "Procedural music bed generated by FrameFusion"
+        if (render.inputs or {}).get("music")
+        else None
+    )
+    return credits_text(title, entries, narration=narration, music=music)
