@@ -30,7 +30,7 @@
     "ci": "npm run build && npm run lint:api && node scripts/run-api-tool.mjs ruff format --check . && npm run typecheck:api && npm run check:migrations && npm run test:api"
   },
   "devDependencies": {
-    "concurrently": "^10.0.7",
-    "playwright-core": "^1.65.1"
+    "concurrently": "^10.1.0",
+    "playwright-core": "^1.65.2"
   }
 }
